@@ -478,9 +478,9 @@ export default function StudyMode({
           </div>
         ) : (
           <>
-            <div className="flex-1 flex items-center justify-center py-3 sm:py-6 w-full min-w-0">
+            <div className="flex-1 flex items-center justify-center py-4 sm:py-6 w-full min-w-0">
               <div
-                className="card-perspective w-full overflow-hidden min-h-[240px] h-[300px] max-h-[420px] sm:min-h-[360px] sm:h-[360px] cursor-pointer select-none"
+                className="card-perspective w-full min-w-0 cursor-pointer select-none"
                 onClick={handleFlip}
                 role="button"
                 tabIndex={0}
@@ -493,7 +493,7 @@ export default function StudyMode({
                 }}
               >
                 <div className={`card-flip-inner ${isFlipped ? 'is-flipped' : ''}`}>
-                  <div className="card-face bg-white border border-slate-200 rounded-xl p-5 sm:p-8 flex flex-col justify-between overflow-hidden">
+                  <div className="card-face min-h-[260px] sm:min-h-[360px] bg-white border border-slate-200 rounded-xl p-5 sm:p-8 flex flex-col justify-between">
                     <div className="flex items-center justify-between gap-2 min-w-0">
                       <span className="text-xs font-sans font-medium tracking-widest text-slate-400">
                         FRONT
@@ -533,7 +533,7 @@ export default function StudyMode({
                       </div>
                     </div>
 
-                    <div className="my-3 flex-1 flex items-center justify-center overflow-y-auto px-2 min-w-0">
+                    <div className="my-4 flex-1 flex items-center justify-center px-1 sm:px-2 min-w-0 w-full">
                       <p className="font-serif text-lg sm:text-2xl text-slate-900 leading-relaxed text-center break-words [overflow-wrap:anywhere] max-w-full w-full">
                         <RichText text={frontContent} />
                       </p>
@@ -542,7 +542,7 @@ export default function StudyMode({
                     <div className="h-2" aria-hidden="true" />
                   </div>
 
-                  <div className="card-face card-face-back bg-white border border-slate-200 rounded-xl p-5 sm:p-8 flex flex-col justify-between overflow-hidden">
+                  <div className="card-face card-face-back min-h-[260px] sm:min-h-[360px] bg-white border border-slate-200 rounded-xl p-5 sm:p-8 flex flex-col justify-between">
                     <div className="flex items-center justify-between gap-2 min-w-0">
                       <span className="text-xs font-sans font-medium tracking-widest text-slate-400">
                         BACK
@@ -582,7 +582,7 @@ export default function StudyMode({
                       </div>
                     </div>
 
-                    <div className="my-3 flex-1 flex items-center justify-center overflow-y-auto px-2 min-w-0">
+                    <div className="my-4 flex-1 flex items-center justify-center px-1 sm:px-2 min-w-0 w-full">
                       <p className="font-serif text-lg sm:text-2xl text-slate-900 leading-relaxed text-center break-words [overflow-wrap:anywhere] max-w-full w-full">
                         <RichText text={backContent} />
                       </p>
