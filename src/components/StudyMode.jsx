@@ -12,6 +12,7 @@ import {
   Star,
 } from 'lucide-react';
 import { STACKED_BAR_ORDER, STATUS_CONFIG, STATUS_LIST } from '../utils/storage.js';
+import { RichText } from '../utils/richText.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 
 function shuffleArray(items) {
@@ -533,8 +534,8 @@ export default function StudyMode({
                     </div>
 
                     <div className="my-3 flex-1 flex items-center justify-center overflow-y-auto px-2 min-w-0">
-                      <p className="font-serif text-lg sm:text-2xl text-slate-900 leading-relaxed text-center break-words [overflow-wrap:anywhere] whitespace-pre-wrap max-w-full w-full">
-                        {frontContent}
+                      <p className="font-serif text-lg sm:text-2xl text-slate-900 leading-relaxed text-center break-words [overflow-wrap:anywhere] max-w-full w-full">
+                        <RichText text={frontContent} />
                       </p>
                     </div>
 
@@ -582,8 +583,8 @@ export default function StudyMode({
                     </div>
 
                     <div className="my-3 flex-1 flex items-center justify-center overflow-y-auto px-2 min-w-0">
-                      <p className="font-serif text-lg sm:text-2xl text-slate-900 leading-relaxed text-center break-words [overflow-wrap:anywhere] whitespace-pre-wrap max-w-full w-full">
-                        {backContent}
+                      <p className="font-serif text-lg sm:text-2xl text-slate-900 leading-relaxed text-center break-words [overflow-wrap:anywhere] max-w-full w-full">
+                        <RichText text={backContent} />
                       </p>
                     </div>
 

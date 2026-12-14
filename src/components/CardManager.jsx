@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Bold,
   Check,
   FileText,
+  Highlighter,
+  Italic,
   Pencil,
   Play,
   Plus,
@@ -11,9 +14,19 @@ import {
   SlidersHorizontal,
   Star,
   Trash2,
+  Underline,
   X,
 } from 'lucide-react';
 import { STATUS_CONFIG, STATUS_LIST } from '../utils/storage.js';
+import { RichText, stripFormatting } from '../utils/richText.jsx';
+
+const FORMAT_COLORS = [
+  { id: 'blue', label: 'Blue', dotClass: 'bg-blue-700' },
+  { id: 'amber', label: 'Amber', dotClass: 'bg-amber-700' },
+  { id: 'green', label: 'Green', dotClass: 'bg-emerald-700' },
+  { id: 'red', label: 'Red', dotClass: 'bg-rose-700' },
+  { id: 'muted', label: 'Muted', dotClass: 'bg-slate-400' },
+];
 
 export default function CardManager({
   deck,
@@ -38,9 +51,11 @@ export default function CardManager({
   const [frontText, setFrontText] = useState('');
   const [backText, setBackText] = useState('');
   const [cardStatus, setCardStatus] = useState('new');
+  const [activeField, setActiveField] = useState('front');
   const [formError, setFormError] = useState('');
 
   const frontInputRef = useRef(null);
+  const backInputRef = useRef(null);
 
   useEffect(() => {
     const validIds = new Set(cards.map((card) => card.id));
@@ -61,8 +76,8 @@ export default function CardManager({
       if (onlyStarred && !card.starred) return false;
       if (normalizedQuery.length === 0) return true;
       return (
-        card.front.toLowerCase().includes(normalizedQuery) ||
-        card.back.toLowerCase().includes(normalizedQuery)
+        stripFormatting(card.front).toLowerCase().includes(normalizedQuery) ||
+        stripFormatting(card.back).toLowerCase().includes(normalizedQuery)
       );
     });
   }, [cards, searchQuery, statusFilter, onlyStarred]);
@@ -124,7 +139,10 @@ export default function CardManager({
     const trimmedFront = frontText.trim();
     const trimmedBack = backText.trim();
 
-    if (trimmedFront.length === 0 || trimmedBack.length === 0) {
+    if (
+      stripFormatting(trimmedFront).trim().length === 0 ||
+      stripFormatting(trimmedBack).trim().length === 0
+    ) {
       setFormError('Both front and back fields are required.');
       return;
     }
@@ -160,6 +178,32 @@ export default function CardManager({
       event.preventDefault();
       submitForm();
     }
+  };
+
+  const applyFormatWrapper = (prefix, suffix) => {
+    const isFront = activeField === 'front';
+    const textarea = isFront ? frontInputRef.current : backInputRef.current;
+    const currentValue = isFront ? frontText : backText;
+    const setValue = isFront ? setFrontText : setBackText;
+
+    if (!textarea) return;
+
+    const start = textarea.selectionStart ?? currentValue.length;
+    const end = textarea.selectionEnd ?? currentValue.length;
+    const selectedText = currentValue.slice(start, end);
+    const wrapped = `${prefix}${selectedText || 'text'}${suffix}`;
+    const nextValue = `${currentValue.slice(0, start)}${wrapped}${currentValue.slice(end)}`;
+
+    setValue(nextValue);
+    if (formError) setFormError('');
+
+    const nextSelectionStart = start + prefix.length;
+    const nextSelectionEnd = nextSelectionStart + (selectedText || 'text').length;
+
+    requestAnimationFrame(() => {
+      textarea.focus();
+      textarea.setSelectionRange(nextSelectionStart, nextSelectionEnd);
+    });
   };
 
   return (
@@ -239,6 +283,75 @@ export default function CardManager({
           </div>
 
           <form onSubmit={handleFormSubmit} className="mt-4">
+            <div
+              className="mb-3 flex flex-wrap items-center justify-between gap-2 p-1.5 bg-slate-50 border border-slate-200 rounded-lg"
+              role="toolbar"
+              aria-label="Text formatting toolbar"
+            >
+              <div className="flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => applyFormatWrapper('**', '**')}
+                  aria-label="Bold"
+                  title="Bold (**text**)"
+                  className="min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-700 hover:bg-white hover:text-slate-900 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                >
+                  <Bold className="w-4 h-4" strokeWidth={1.75} />
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => applyFormatWrapper('*', '*')}
+                  aria-label="Italic"
+                  title="Italic (*text*)"
+                  className="min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-700 hover:bg-white hover:text-slate-900 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                >
+                  <Italic className="w-4 h-4" strokeWidth={1.75} />
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => applyFormatWrapper('__', '__')}
+                  aria-label="Underline"
+                  title="Underline (__text__)"
+                  className="min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-700 hover:bg-white hover:text-slate-900 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                >
+                  <Underline className="w-4 h-4" strokeWidth={1.75} />
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => applyFormatWrapper('{hl:', '}')}
+                  aria-label="Highlight"
+                  title="Highlight ({hl:text})"
+                  className="min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-700 hover:bg-white hover:text-slate-900 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                >
+                  <Highlighter className="w-4 h-4" strokeWidth={1.75} />
+                </button>
+
+                <span className="w-px h-5 bg-slate-200 mx-1" aria-hidden="true" />
+
+                {FORMAT_COLORS.map((color) => (
+                  <button
+                    key={color.id}
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => applyFormatWrapper(`{${color.id}:`, '}')}
+                    aria-label={`${color.label} text`}
+                    title={`${color.label} ({${color.id}:text})`}
+                    className="min-w-[36px] min-h-[36px] flex items-center justify-center hover:bg-white rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                  >
+                    <span className={`w-3 h-3 rounded-full ${color.dotClass}`} />
+                  </button>
+                ))}
+              </div>
+
+              <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400 px-1.5">
+                {activeField === 'front' ? 'Front' : 'Back'}
+              </span>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="card-front" className="block text-sm font-medium text-slate-700 mb-1.5">
@@ -249,6 +362,7 @@ export default function CardManager({
                   id="card-front"
                   rows={3}
                   value={frontText}
+                  onFocus={() => setActiveField('front')}
                   onChange={(event) => {
                     setFrontText(event.target.value);
                     if (formError) setFormError('');
@@ -264,9 +378,11 @@ export default function CardManager({
                   Back
                 </label>
                 <textarea
+                  ref={backInputRef}
                   id="card-back"
                   rows={3}
                   value={backText}
+                  onFocus={() => setActiveField('back')}
                   onChange={(event) => {
                     setBackText(event.target.value);
                     if (formError) setFormError('');
@@ -277,6 +393,27 @@ export default function CardManager({
                 />
               </div>
             </div>
+
+            {(frontText.trim().length > 0 || backText.trim().length > 0) && (
+              <div className="mt-3 p-3.5 bg-slate-50 border border-slate-200 rounded-lg grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium uppercase tracking-widest text-slate-400 mb-1">
+                    Preview Front
+                  </p>
+                  <div className="font-serif text-sm text-slate-900 leading-relaxed break-words [overflow-wrap:anywhere]">
+                    <RichText text={frontText} />
+                  </div>
+                </div>
+                <div className="min-w-0 md:border-l md:border-slate-200 md:pl-3.5">
+                  <p className="text-[11px] font-medium uppercase tracking-widest text-slate-400 mb-1">
+                    Preview Back
+                  </p>
+                  <div className="font-serif text-sm text-slate-700 leading-relaxed break-words [overflow-wrap:anywhere]">
+                    <RichText text={backText} />
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="mt-4">
               <span className="block text-sm font-medium text-slate-700 mb-2">Status</span>
@@ -590,8 +727,8 @@ export default function CardManager({
                     <p className="text-xs font-medium uppercase tracking-widest text-slate-400 mb-1">
                       FRONT
                     </p>
-                    <p className="font-serif text-base text-slate-900 leading-relaxed break-words [overflow-wrap:anywhere] whitespace-pre-wrap">
-                      {card.front}
+                    <p className="font-serif text-base text-slate-900 leading-relaxed break-words [overflow-wrap:anywhere]">
+                      <RichText text={card.front} />
                     </p>
                   </div>
 
@@ -599,8 +736,8 @@ export default function CardManager({
                     <p className="text-xs font-medium uppercase tracking-widest text-slate-400 mb-1">
                       BACK
                     </p>
-                    <p className="font-serif text-base text-slate-700 leading-relaxed break-words [overflow-wrap:anywhere] whitespace-pre-wrap">
-                      {card.back}
+                    <p className="font-serif text-base text-slate-700 leading-relaxed break-words [overflow-wrap:anywhere]">
+                      <RichText text={card.back} />
                     </p>
                   </div>
                 </div>

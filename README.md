@@ -37,6 +37,12 @@
 - **Visual Progress Indicators:** Stacked segmented progress bars on decks and segmented step tracks during study sessions instead of cluttered counters.
 - **Editorial Typography:** Clean `Montserrat` interface paired with `Georgia` serif card content for comfortable long-form reading.
 
+### Rich String Formatting (XSS-Safe)
+- **Inline Styling & Semantic Colors:** Format card `front` and `back` strings directly in JSON or via the built-in Mini Formatting Toolbar with live preview:
+  - `**bold**`, `*italic*`, `__underline__`, `\n` (multiline)
+  - `{blue:text}`, `{amber:text}`, `{green:text}`, `{red:text}`, `{muted:text}`, `{hl:text}`
+- **Zero `dangerouslySetInnerHTML`:** Rendered via a lightweight recursive React tokenizer (`src/utils/richText.jsx`) with graceful plain-text fallback for malformed tags and `stripFormatting()` for accurate search.
+
 ### Offline-First & Cross-Device Sync
 - **Protected `localStorage` Engine:** Wrapped in `try...catch` with automatic schema normalization and onboarding sample decks.
 - **JSON Export & Import:** Download dated backups (`flashcard-backup-YYYY-MM-DD.json`), copy to clipboard, or restore via file upload / paste.
@@ -88,7 +94,8 @@ flashcard-app/
     ├── index.css             # Viewport lock & 3D flip card utilities
     ├── App.jsx               # Root state & view orchestration
     ├── utils/
-    │   └── storage.js        # localStorage CRUD, seed data, JSON sync & validation
+    │   ├── storage.js        # localStorage CRUD, seed data, JSON sync & validation
+    │   └── richText.jsx      # XSS-safe rich text tokenizer & stripFormatting helper
     └── components/
         ├── Navbar.jsx        # Responsive minimalist top bar
         ├── DeckList.jsx      # Deck grid, stacked progress bars & mobile FAB
