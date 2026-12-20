@@ -1,9 +1,33 @@
 import { authClient } from './auth.js';
 
-const rawApiUrl = import.meta.env.VITE_API_URL;
-export const apiUrl =
-  typeof rawApiUrl === 'string' ? rawApiUrl.trim().replace(/\/+$/, '') : '';
-export const isApiConfigured = Boolean(apiUrl);
+function sanitizeEnvUrl(raw) {
+  if (typeof raw !== 'string') return '';
+  let value = raw.trim();
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  return value.replace(/\/+$/, '');
+}
+
+export const apiUrl = sanitizeEnvUrl(import.meta.env.VITE_API_URL);
+
+let apiError = '';
+if (apiUrl) {
+  try {
+    new URL(apiUrl);
+  } catch (err) {
+    apiError =
+      err instanceof Error
+        ? `Invalid VITE_API_URL: ${err.message}`
+        : 'Invalid VITE_API_URL configuration.';
+  }
+}
+
+export const apiInitError = apiError;
+export const isApiConfigured = Boolean(apiUrl && !apiError);
 
 let cachedToken = null;
 let cachedTokenExpiresAt = 0;

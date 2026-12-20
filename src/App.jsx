@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, RefreshCw } from 'lucide-react';
 import Navbar from './components/Navbar.jsx';
 import DeckList from './components/DeckList.jsx';
@@ -9,8 +9,9 @@ import StudyMode from './components/StudyMode.jsx';
 import SyncModal from './components/SyncModal.jsx';
 import ConfirmModal from './components/ConfirmModal.jsx';
 import AuthScreen from './components/AuthScreen.jsx';
-import { authClient, isAuthConfigured } from './lib/auth.js';
+import { authClient, authInitError, isAuthConfigured } from './lib/auth.js';
 import {
+  apiInitError,
   clearApiTokenCache,
   createCard,
   createDeck,
@@ -25,17 +26,59 @@ import {
 } from './lib/api.js';
 import { generateId, normalizeCardStatus } from './utils/storage.js';
 
+class AppErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="min-h-screen w-full bg-slate-50 text-slate-900 flex items-center justify-center px-4">
+          <div className="w-full max-w-md bg-white border border-red-200 rounded-2xl shadow-sm p-6 text-center space-y-3">
+            <h1 className="font-sans font-bold text-lg text-slate-900">
+              Application Error
+            </h1>
+            <p className="text-sm text-red-700 break-words">
+              {this.state.error?.message || 'An unexpected error occurred.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-slate-800 rounded-lg hover:bg-slate-900 transition-colors"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>Reload</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
+}
+
 function ConfigMissingNotice() {
   const missingVars = [];
   if (!isAuthConfigured) missingVars.push('VITE_NEON_AUTH_URL');
   if (!isApiConfigured) missingVars.push('VITE_API_URL');
+  const details = [authInitError, apiInitError].filter(Boolean);
 
   return (
     <div className="min-h-screen w-full bg-slate-50 text-slate-900 flex items-center justify-center px-4">
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-6 text-center space-y-2">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-6 text-center space-y-3">
         <h1 className="font-sans font-bold text-lg text-slate-900">
           Environment Not Configured
         </h1>
+        {details.length > 0 && (
+          <p className="text-sm text-red-700 break-words">{details.join(' ')}</p>
+        )}
         <p className="text-sm text-slate-600">
           Set{' '}
           {missingVars.map((name, index) => (
@@ -59,7 +102,11 @@ export default function App() {
     return <ConfigMissingNotice />;
   }
 
-  return <AuthenticatedApp />;
+  return (
+    <AppErrorBoundary>
+      <AuthenticatedApp />
+    </AppErrorBoundary>
+  );
 }
 
 function AuthenticatedApp() {
