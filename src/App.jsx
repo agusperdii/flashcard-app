@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, RefreshCw } from 'lucide-react';
 import Navbar from './components/Navbar.jsx';
 import DeckList from './components/DeckList.jsx';
 import DeckModal from './components/DeckModal.jsx';
@@ -11,24 +11,43 @@ import ConfirmModal from './components/ConfirmModal.jsx';
 import AuthScreen from './components/AuthScreen.jsx';
 import { authClient, isAuthConfigured } from './lib/auth.js';
 import {
-  createSeedData,
-  generateId,
-  loadAppData,
-  mergeImportedData,
-  normalizeCardStatus,
-  replaceWithImportedData,
-  saveAppData,
-} from './utils/storage.js';
+  clearApiTokenCache,
+  createCard,
+  createDeck,
+  deleteCard,
+  deleteDeck,
+  fetchAppData,
+  importAppData,
+  isApiConfigured,
+  seedSampleData,
+  updateCard,
+  updateDeck,
+} from './lib/api.js';
+import { generateId, normalizeCardStatus } from './utils/storage.js';
 
-function AuthMissingNotice() {
+function ConfigMissingNotice() {
+  const missingVars = [];
+  if (!isAuthConfigured) missingVars.push('VITE_NEON_AUTH_URL');
+  if (!isApiConfigured) missingVars.push('VITE_API_URL');
+
   return (
     <div className="min-h-screen w-full bg-slate-50 text-slate-900 flex items-center justify-center px-4">
       <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-6 text-center space-y-2">
         <h1 className="font-sans font-bold text-lg text-slate-900">
-          Authentication Not Configured
+          Environment Not Configured
         </h1>
         <p className="text-sm text-slate-600">
-          Set <code className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800">VITE_NEON_AUTH_URL</code> in your environment variables (e.g. AWS Amplify Console &rarr; Hosting &rarr; Environment variables) and redeploy.
+          Set{' '}
+          {missingVars.map((name, index) => (
+            <span key={name}>
+              {index > 0 ? ' and ' : ''}
+              <code className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800">
+                {name}
+              </code>
+            </span>
+          ))}{' '}
+          in your environment variables (e.g. AWS Amplify Console &rarr; Hosting &rarr;
+          Environment variables) and redeploy.
         </p>
       </div>
     </div>
@@ -36,8 +55,8 @@ function AuthMissingNotice() {
 }
 
 export default function App() {
-  if (!isAuthConfigured || !authClient) {
-    return <AuthMissingNotice />;
+  if (!isAuthConfigured || !isApiConfigured || !authClient) {
+    return <ConfigMissingNotice />;
   }
 
   return <AuthenticatedApp />;
@@ -51,9 +70,11 @@ function AuthenticatedApp() {
   } = authClient.useSession();
   const [isSigningOut, setIsSigningOut] = useState(false);
 
-  const initialState = useMemo(() => loadAppData(), []);
-  const [decks, setDecks] = useState(initialState.decks);
-  const [cards, setCards] = useState(initialState.cards);
+  const [decks, setDecks] = useState([]);
+  const [cards, setCards] = useState([]);
+  const [isLoadingData, setIsLoadingData] = useState(false);
+  const [dataLoadError, setDataLoadError] = useState('');
+
   const [view, setView] = useState('decks');
   const [activeDeckId, setActiveDeckId] = useState(null);
   const [studySession, setStudySession] = useState(null);
@@ -70,8 +91,10 @@ function AuthenticatedApp() {
     onConfirm: null,
   });
 
-  const [toastMessage, setToastMessage] = useState(initialState.storageError || '');
+  const [toastMessage, setToastMessage] = useState('');
   const toastTimerRef = useRef(null);
+  const cardsRef = useRef(cards);
+  cardsRef.current = cards;
 
   const showToast = useCallback((message) => {
     setToastMessage(message);
@@ -91,17 +114,33 @@ function AuthenticatedApp() {
     };
   }, []);
 
-  const persistData = useCallback(
-    (nextDecks, nextCards) => {
-      setDecks(nextDecks);
-      setCards(nextCards);
-      const result = saveAppData(nextDecks, nextCards);
-      if (!result.ok && result.error) {
-        showToast(result.error);
-      }
-    },
-    [showToast]
-  );
+  const userId = session?.user?.id || null;
+
+  const loadFromDatabase = useCallback(async () => {
+    setIsLoadingData(true);
+    setDataLoadError('');
+    try {
+      const data = await fetchAppData();
+      setDecks(Array.isArray(data?.decks) ? data.decks : []);
+      setCards(Array.isArray(data?.cards) ? data.cards : []);
+    } catch (err) {
+      setDataLoadError(err?.message || 'Failed to load flashcards from database.');
+    } finally {
+      setIsLoadingData(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!userId) {
+      clearApiTokenCache();
+      setDecks([]);
+      setCards([]);
+      setDataLoadError('');
+      setIsLoadingData(false);
+      return;
+    }
+    loadFromDatabase();
+  }, [userId, loadFromDatabase]);
 
   const activeDeck = useMemo(
     () => decks.find((deck) => deck.id === activeDeckId) || null,
@@ -184,25 +223,21 @@ function AuthenticatedApp() {
     setDeckModalState({ isOpen: true, deck });
   };
 
-  const handleSaveDeck = ({ id, title, category, description }) => {
-    if (id) {
-      const nextDecks = decks.map((deck) =>
-        deck.id === id ? { ...deck, title, category, description } : deck
-      );
-      persistData(nextDecks, cards);
-      showToast('Deck updated.');
-    } else {
-      const newDeck = {
-        id: generateId(),
-        title,
-        category,
-        description,
-        createdAt: new Date().toISOString(),
-      };
-      persistData([newDeck, ...decks], cards);
-      showToast('Deck created.');
+  const handleSaveDeck = async ({ id, title, category, description }) => {
+    try {
+      if (id) {
+        const updated = await updateDeck(id, { title, category, description });
+        setDecks((prev) => prev.map((deck) => (deck.id === id ? updated : deck)));
+        showToast('Deck updated.');
+      } else {
+        const created = await createDeck({ title, category, description });
+        setDecks((prev) => [created, ...prev]);
+        showToast('Deck created.');
+      }
+      setDeckModalState({ isOpen: false, deck: null });
+    } catch (err) {
+      showToast(err?.message || 'Failed to save deck.');
     }
-    setDeckModalState({ isOpen: false, deck: null });
   };
 
   const handleRequestDeleteDeck = (deck) => {
@@ -213,48 +248,52 @@ function AuthenticatedApp() {
       message: `Delete "${deck.title}" and its ${count} card${count === 1 ? '' : 's'}? This action cannot be undone.`,
       confirmLabel: 'Delete Deck',
       variant: 'destructive',
-      onConfirm: () => {
-        const nextDecks = decks.filter((item) => item.id !== deck.id);
-        const nextCards = cards.filter((card) => card.deckId !== deck.id);
-        persistData(nextDecks, nextCards);
-        if (activeDeckId === deck.id) {
-          setActiveDeckId(null);
-          setStudySession(null);
-          setView('decks');
-        }
+      onConfirm: async () => {
         setConfirmState((prev) => ({ ...prev, isOpen: false }));
-        showToast('Deck deleted.');
+        try {
+          await deleteDeck(deck.id);
+          setDecks((prev) => prev.filter((item) => item.id !== deck.id));
+          setCards((prev) => prev.filter((card) => card.deckId !== deck.id));
+          if (activeDeckId === deck.id) {
+            setActiveDeckId(null);
+            setStudySession(null);
+            setView('decks');
+          }
+          showToast('Deck deleted.');
+        } catch (err) {
+          showToast(err?.message || 'Failed to delete deck.');
+        }
       },
     });
   };
 
-  const handleAddCard = (deckId, { front, back, status = 'new' }) => {
-    const newCard = {
-      id: generateId(),
-      deckId,
-      front,
-      back,
-      status: normalizeCardStatus(status),
-      starred: false,
-      createdAt: new Date().toISOString(),
-    };
-    persistData(decks, [...cards, newCard]);
-    showToast('Card added.');
+  const handleAddCard = async (deckId, { front, back, status = 'new' }) => {
+    try {
+      const created = await createCard({
+        deckId,
+        front,
+        back,
+        status: normalizeCardStatus(status),
+      });
+      setCards((prev) => [...prev, created]);
+      showToast('Card added.');
+    } catch (err) {
+      showToast(err?.message || 'Failed to add card.');
+    }
   };
 
-  const handleUpdateCard = (cardId, { front, back, status }) => {
-    const nextCards = cards.map((card) =>
-      card.id === cardId
-        ? {
-            ...card,
-            front,
-            back,
-            status: status ? normalizeCardStatus(status) : card.status,
-          }
-        : card
-    );
-    persistData(decks, nextCards);
-    showToast('Card updated.');
+  const handleUpdateCard = async (cardId, { front, back, status }) => {
+    try {
+      const updated = await updateCard(cardId, {
+        front,
+        back,
+        ...(status ? { status: normalizeCardStatus(status) } : {}),
+      });
+      setCards((prev) => prev.map((card) => (card.id === cardId ? updated : card)));
+      showToast('Card updated.');
+    } catch (err) {
+      showToast(err?.message || 'Failed to update card.');
+    }
   };
 
   const handleRequestDeleteCard = (card) => {
@@ -264,66 +303,107 @@ function AuthenticatedApp() {
       message: 'Permanently delete this card from the deck?',
       confirmLabel: 'Delete Card',
       variant: 'destructive',
-      onConfirm: () => {
-        const nextCards = cards.filter((item) => item.id !== card.id);
-        persistData(decks, nextCards);
+      onConfirm: async () => {
         setConfirmState((prev) => ({ ...prev, isOpen: false }));
-        showToast('Card deleted.');
+        try {
+          await deleteCard(card.id);
+          setCards((prev) => prev.filter((item) => item.id !== card.id));
+          showToast('Card deleted.');
+        } catch (err) {
+          showToast(err?.message || 'Failed to delete card.');
+        }
       },
     });
   };
 
   const handleSetCardStatus = useCallback(
-    (cardId, status) => {
+    async (cardId, status) => {
       const normalized = normalizeCardStatus(status);
-      setCards((prevCards) => {
-        const nextCards = prevCards.map((card) =>
+      const previousCard = cardsRef.current.find((card) => card.id === cardId);
+      if (!previousCard || previousCard.status === normalized) return;
+
+      setCards((prevCards) =>
+        prevCards.map((card) =>
           card.id === cardId ? { ...card, status: normalized } : card
+        )
+      );
+
+      try {
+        await updateCard(cardId, { status: normalized });
+      } catch (err) {
+        setCards((prevCards) =>
+          prevCards.map((card) =>
+            card.id === cardId ? { ...card, status: previousCard.status } : card
+          )
         );
-        saveAppData(decks, nextCards);
-        return nextCards;
-      });
+        showToast(err?.message || 'Failed to update card status.');
+      }
     },
-    [decks]
+    [showToast]
   );
 
   const handleToggleCardStar = useCallback(
-    (cardId) => {
-      setCards((prevCards) => {
-        const nextCards = prevCards.map((card) =>
-          card.id === cardId ? { ...card, starred: !card.starred } : card
+    async (cardId) => {
+      const previousCard = cardsRef.current.find((card) => card.id === cardId);
+      if (!previousCard) return;
+      const nextStarred = !previousCard.starred;
+
+      setCards((prevCards) =>
+        prevCards.map((card) =>
+          card.id === cardId ? { ...card, starred: nextStarred } : card
+        )
+      );
+
+      try {
+        await updateCard(cardId, { starred: nextStarred });
+      } catch (err) {
+        setCards((prevCards) =>
+          prevCards.map((card) =>
+            card.id === cardId ? { ...card, starred: previousCard.starred } : card
+          )
         );
-        saveAppData(decks, nextCards);
-        return nextCards;
-      });
+        showToast(err?.message || 'Failed to update star status.');
+      }
     },
-    [decks]
+    [showToast]
   );
 
-  const handleResetSeedData = () => {
-    const seed = createSeedData();
-    persistData(seed.decks, seed.cards);
-    showToast('Sample data loaded.');
+  const handleResetSeedData = async () => {
+    try {
+      const seeded = await seedSampleData();
+      setDecks(seeded.decks);
+      setCards(seeded.cards);
+      showToast('Sample data loaded.');
+    } catch (err) {
+      showToast(err?.message || 'Failed to load sample data.');
+    }
   };
 
-  const handleImportData = ({ mode, decks: importedDecks, cards: importedCards }) => {
-    if (mode === 'replace') {
-      const replaced = replaceWithImportedData(importedDecks, importedCards);
-      persistData(replaced.decks, replaced.cards);
-      setView('decks');
-      setActiveDeckId(null);
-      setStudySession(null);
-      showToast(
-        `Data replaced (${replaced.decks.length} decks, ${replaced.cards.length} cards).`
-      );
-      return;
-    }
+  const handleImportData = async ({ mode, decks: importedDecks, cards: importedCards }) => {
+    try {
+      const result = await importAppData({
+        mode,
+        decks: importedDecks,
+        cards: importedCards,
+      });
+      setDecks(result.decks);
+      setCards(result.cards);
 
-    const merged = mergeImportedData(decks, cards, importedDecks, importedCards);
-    persistData(merged.decks, merged.cards);
-    showToast(
-      `Data merged (+${merged.addedDecksCount} decks, +${merged.addedCardsCount} cards).`
-    );
+      if (mode === 'replace') {
+        setView('decks');
+        setActiveDeckId(null);
+        setStudySession(null);
+        showToast(
+          `Data replaced (${result.decks.length} decks, ${result.cards.length} cards).`
+        );
+      } else {
+        showToast(
+          `Data merged (+${result.addedDecksCount} decks, +${result.addedCardsCount} cards).`
+        );
+      }
+    } catch (err) {
+      showToast(err?.message || 'Failed to import data.');
+    }
   };
 
   const anyModalOpen =
@@ -350,6 +430,9 @@ function AuthenticatedApp() {
         showToast(error.message || 'Unable to sign out.');
         return;
       }
+      clearApiTokenCache();
+      setDecks([]);
+      setCards([]);
       setView('decks');
       setActiveDeckId(null);
       setStudySession(null);
@@ -417,7 +500,26 @@ function AuthenticatedApp() {
       />
 
       <main className="w-full max-w-5xl mx-auto px-4 sm:px-6 pt-5 pb-28 sm:py-8">
-        {view === 'manage' && activeDeck ? (
+        {isLoadingData ? (
+          <div className="py-20 flex items-center justify-center text-slate-600">
+            <div className="flex items-center gap-2.5 text-sm font-medium">
+              <Loader2 className="w-4 h-4 animate-spin text-slate-700" />
+              <span>Loading your flashcards...</span>
+            </div>
+          </div>
+        ) : dataLoadError ? (
+          <div className="max-w-md mx-auto my-12 bg-white border border-red-200 rounded-2xl p-6 text-center space-y-3">
+            <p className="text-sm font-medium text-red-700">{dataLoadError}</p>
+            <button
+              type="button"
+              onClick={loadFromDatabase}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-slate-800 rounded-lg hover:bg-slate-900 transition-colors"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>Retry</span>
+            </button>
+          </div>
+        ) : view === 'manage' && activeDeck ? (
           <CardManager
             deck={activeDeck}
             cards={activeDeckCards}

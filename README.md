@@ -185,10 +185,10 @@ This repository includes a ready-to-use `amplify.yml` build configuration for Vi
 1. Push this repository to GitHub, GitLab, Bitbucket, or AWS CodeCommit.
 2. Open **AWS Amplify Console** and select **Create new app** (or open your existing app).
 3. Connect your Git provider, select your repository and target branch, and confirm that Amplify detects `amplify.yml`.
-4. Add the Neon Auth environment variable under **Hosting -> Environment variables**:
-   - **Key:** `VITE_NEON_AUTH_URL`
-   - **Value:** Your Neon Auth Base URL (same value as `NEON_AUTH_BASE_URL` from `neon neon-auth status`).
-   - *(Optional)* `amplify.yml` also falls back to `NEON_AUTH_BASE_URL` if set instead of `VITE_NEON_AUTH_URL`, and fails the build early if neither is present.
+4. Add the required environment variables under **Hosting -> Environment variables**:
+   - `VITE_NEON_AUTH_URL` — Your Neon Auth Base URL (same value as `NEON_AUTH_BASE_URL` from `neon neon-auth status`).
+   - `VITE_API_URL` — Your deployed Neon Function API URL (from `neon functions get api`).
+   - *(Optional)* `amplify.yml` falls back to `NEON_AUTH_BASE_URL` if set instead of `VITE_NEON_AUTH_URL`, and fails the build early if either required variable is missing.
 5. Register your AWS Amplify origin as a **Trusted Domain** in Neon Auth (required so Neon Auth accepts requests/redirects from Amplify; include `https://` and omit any trailing slash):
    ```bash
    neon neon-auth domain add https://<branch>.<app-id>.amplifyapp.com

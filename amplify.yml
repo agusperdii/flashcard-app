@@ -14,6 +14,10 @@ frontend:
             echo "ERROR: VITE_NEON_AUTH_URL is not set. Add it in AWS Amplify Console -> Hosting -> Environment variables."
             exit 1
           fi
+          if [ -z "$VITE_API_URL" ]; then
+            echo "ERROR: VITE_API_URL is not set. Add your deployed Neon Function URL in AWS Amplify Console -> Hosting -> Environment variables."
+            exit 1
+          fi
         - npm run build
   artifacts:
     baseDirectory: dist
