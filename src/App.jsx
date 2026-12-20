@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import Navbar from './components/Navbar.jsx';
 import DeckList from './components/DeckList.jsx';
 import DeckModal from './components/DeckModal.jsx';
@@ -7,6 +8,8 @@ import CardManager from './components/CardManager.jsx';
 import StudyMode from './components/StudyMode.jsx';
 import SyncModal from './components/SyncModal.jsx';
 import ConfirmModal from './components/ConfirmModal.jsx';
+import AuthScreen from './components/AuthScreen.jsx';
+import { authClient, isAuthConfigured } from './lib/auth.js';
 import {
   createSeedData,
   generateId,
@@ -17,7 +20,37 @@ import {
   saveAppData,
 } from './utils/storage.js';
 
+function AuthMissingNotice() {
+  return (
+    <div className="min-h-screen w-full bg-slate-50 text-slate-900 flex items-center justify-center px-4">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-6 text-center space-y-2">
+        <h1 className="font-sans font-bold text-lg text-slate-900">
+          Authentication Not Configured
+        </h1>
+        <p className="text-sm text-slate-600">
+          Set <code className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800">VITE_NEON_AUTH_URL</code> in your environment variables (e.g. AWS Amplify Console &rarr; Hosting &rarr; Environment variables) and redeploy.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
+  if (!isAuthConfigured || !authClient) {
+    return <AuthMissingNotice />;
+  }
+
+  return <AuthenticatedApp />;
+}
+
+function AuthenticatedApp() {
+  const {
+    data: session,
+    isPending: isSessionPending,
+    refetch: refetchSession,
+  } = authClient.useSession();
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
   const initialState = useMemo(() => loadAppData(), []);
   const [decks, setDecks] = useState(initialState.decks);
   const [cards, setCards] = useState(initialState.cards);
@@ -309,6 +342,48 @@ export default function App() {
     </div>
   ) : null;
 
+  const handleSignOut = async () => {
+    setIsSigningOut(true);
+    try {
+      const { error } = await authClient.signOut();
+      if (error) {
+        showToast(error.message || 'Unable to sign out.');
+        return;
+      }
+      setView('decks');
+      setActiveDeckId(null);
+      setStudySession(null);
+      setDeckModalState({ isOpen: false, deck: null });
+      setStudySetupDeckId(null);
+      setIsSyncModalOpen(false);
+      await refetchSession();
+    } catch (err) {
+      showToast(err?.message || 'Unable to sign out.');
+    } finally {
+      setIsSigningOut(false);
+    }
+  };
+
+  if (isSessionPending) {
+    return (
+      <div className="min-h-screen w-full bg-slate-50 text-slate-600 flex items-center justify-center px-4">
+        <div className="flex items-center gap-2.5 text-sm font-medium">
+          <Loader2 className="w-4 h-4 animate-spin text-slate-700" />
+          <span>Checking session...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!session?.user) {
+    return (
+      <>
+        <AuthScreen onAuthSuccess={refetchSession} />
+        {toastElement}
+      </>
+    );
+  }
+
   if (view === 'study' && activeDeck && studySession) {
     return (
       <>
@@ -333,9 +408,12 @@ export default function App() {
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-slate-50 text-slate-900">
       <Navbar
+        user={session.user}
         onGoHome={handleGoHome}
         onOpenSync={() => setIsSyncModalOpen(true)}
         onOpenNewDeck={handleOpenNewDeck}
+        onSignOut={handleSignOut}
+        isSigningOut={isSigningOut}
       />
 
       <main className="w-full max-w-5xl mx-auto px-4 sm:px-6 pt-5 pb-28 sm:py-8">

@@ -180,15 +180,25 @@ Exported backups follow a versioned, validated schema:
 
 ## Deploying to AWS Amplify
 
-This repository includes a ready-to-use `amplify.yml` build configuration.
+This repository includes a ready-to-use `amplify.yml` build configuration for Vite + Neon Auth.
 
 1. Push this repository to GitHub, GitLab, Bitbucket, or AWS CodeCommit.
-2. Open **AWS Amplify Console** and select **Create new app**.
+2. Open **AWS Amplify Console** and select **Create new app** (or open your existing app).
 3. Connect your Git provider, select your repository and target branch, and confirm that Amplify detects `amplify.yml`.
-4. After deployment, configure the SPA rewrite rule under **Hosting -> Rewrites and redirects -> Manage redirects**:
+4. Add the Neon Auth environment variable under **Hosting -> Environment variables**:
+   - **Key:** `VITE_NEON_AUTH_URL`
+   - **Value:** Your Neon Auth Base URL (same value as `NEON_AUTH_BASE_URL` from `neon neon-auth status`).
+   - *(Optional)* `amplify.yml` also falls back to `NEON_AUTH_BASE_URL` if set instead of `VITE_NEON_AUTH_URL`, and fails the build early if neither is present.
+5. Register your AWS Amplify origin as a **Trusted Domain** in Neon Auth (required so Neon Auth accepts requests/redirects from Amplify; include `https://` and omit any trailing slash):
+   ```bash
+   neon neon-auth domain add https://<branch>.<app-id>.amplifyapp.com
+   ```
+   If you attach a custom domain or use Amplify branch previews, register each origin as well.
+6. Configure the SPA rewrite rule under **Hosting -> Rewrites and redirects -> Manage redirects**:
    - **Source address:** `/<*>`
    - **Target address:** `/index.html`
    - **Type:** `200 (Rewrite)`
+7. Trigger a redeploy in AWS Amplify after setting the environment variable.
 
 ---
 
